@@ -1,5 +1,6 @@
 # Ignore raw data and company reports
 OLD
+data/EVs/Vehicule_En_Circulation_2022.csv
 
 
 # Byte-compiled / optimized / DLL files

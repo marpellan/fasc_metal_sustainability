@@ -1023,3 +1023,68 @@ def plot_lca_stackplots_by_scenario(
         fig.savefig(savepath + ".svg", bbox_inches="tight")
 
     #return fig
+
+# ======================================================
+# Parts des indicateurs de dommage (IW+) par LCI
+# ======================================================
+# Palette catégorielle (ordre fixe, jamais recyclée) + gris pour "Other"
+INDICATOR_PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
+OTHER_COLOR = "#b4b2a9"
+
+
+def plot_indicator_shares(
+    long_grouped,
+    area="EQ",
+    label_col="LCI",
+    order=None,
+    title=None,
+    figsize=(10, None),
+    savepath=None,
+):
+    """
+    Barres horizontales empilées à 100 % : part de chaque indicateur dans le total (HH ou EQ), une barre par LCI.
+
+    long_grouped : sortie de core.prospective_lca.group_minor_indicators(), filtrée sur un scénario/une année.
+    Les parts négatives (ex. crédit) sont empilées à gauche de 0.
+    """
+    d = long_grouped[long_grouped["Area"] == area]
+    piv = d.pivot_table(index=label_col, columns="Indicator", values="Share", aggfunc="sum", fill_value=0.0)
+
+    # Indicateurs : du plus important au plus petit, "Other" toujours en dernier
+    others = [c for c in piv.columns if c.startswith("Other")]
+    main = piv.drop(columns=others).abs().max().sort_values(ascending=False).index.tolist()
+    piv = piv[main + others]
+    colors = {c: INDICATOR_PALETTE[i] for i, c in enumerate(main)}
+    colors.update({c: OTHER_COLOR for c in others})
+
+    rows = list(order) if order is not None else sorted(piv.index)
+    piv = piv.reindex([r for r in rows if r in piv.index])
+
+    height = figsize[1] or 0.32 * len(piv) + 1.6
+    fig, ax = plt.subplots(figsize=(figsize[0], height))
+    y = np.arange(len(piv))
+    left_pos = np.zeros(len(piv))
+    left_neg = np.zeros(len(piv))
+    for col in piv.columns:
+        v = piv[col].to_numpy() * 100
+        start = np.where(v >= 0, left_pos, left_neg + v)
+        ax.barh(y, np.abs(v), left=start, height=0.7, color=colors[col], label=col,
+                edgecolor="white", linewidth=1)  # 2px de séparation visuelle entre segments
+        left_pos += np.clip(v, 0, None)
+        left_neg += np.clip(v, None, 0)
+
+    ax.set_yticks(y, piv.index)
+    ax.invert_yaxis()
+    ax.axvline(0, color="#5f5e5a", linewidth=0.8)
+    ax.set_xlabel(f"Share of total {area} (%)")
+    ax.grid(axis="x", color="#e8e6dc", linewidth=0.6)
+    ax.set_axisbelow(True)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    if title:
+        ax.set_title(title, loc="left")
+    ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False, fontsize=9)
+    fig.tight_layout()
+    if savepath:
+        fig.savefig(savepath, dpi=300, bbox_inches="tight")
+    return fig, ax
